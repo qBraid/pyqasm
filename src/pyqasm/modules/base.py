@@ -406,7 +406,6 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
         curr_module._has_barriers = False
         curr_module._statements = stmts_without_barriers
         curr_module._unrolled_ast.statements = stmts_without_barriers
-        curr_module._is_unrolled = True
 
         return curr_module
 
@@ -896,7 +895,11 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         if self._is_unrolled:
             return self._qasm_ast_to_str(self.unrolled_ast)
-        return self._qasm_ast_to_str(self.original_program)
+        
+        program = copy(self.original_program)
+        program.statements = self._statements
+
+        return self._qasm_ast_to_str(program)
 
     def copy(self) -> QasmModule:
         """Return a deep copy of the module."""
