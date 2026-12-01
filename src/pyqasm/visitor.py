@@ -3622,9 +3622,8 @@ class QasmVisitor:
 
         return [include]
 
-    @staticmethod
     def _visit_expression_statement(
-        statement: qasm3_ast.ExpressionStatement,
+        self, statement: qasm3_ast.ExpressionStatement
     ) -> list[qasm3_ast.Statement]:
         """Evaluate an expression statement and discard its value.
 
@@ -3637,8 +3636,24 @@ class QasmVisitor:
         Returns:
             list[Statement]: Statements produced while evaluating the expression.
         """
-        _, statements = Qasm3ExprEvaluator.evaluate_expression(statement.expression)
-        return statements
+        # The value is discarded, so an extern call here must not leave the flag set
+        # for the next declaration, nor clear it for an enclosing one.
+        outer_in_extern_function = self._in_extern_function
+        try:
+            _, statements = Qasm3ExprEvaluator.evaluate_expression(statement.expression)
+        finally:
+            self._in_extern_function = outer_in_extern_function
+
+        result: list[qasm3_ast.Statement] = []
+        for stmt in statements:
+            # An extern call is kept as a FunctionCall expression, which the printer
+            # only terminates as a statement when it is wrapped in ExpressionStatement.
+            if isinstance(stmt, qasm3_ast.Expression):
+                expression_statement = qasm3_ast.ExpressionStatement(expression=stmt)
+                expression_statement.span = statement.span
+                stmt = expression_statement
+            result.append(stmt)
+        return result
 
     def _visit_end_statement(
         self, statement: qasm3_ast.EndStatement
