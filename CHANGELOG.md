@@ -29,6 +29,10 @@ Types of changes:
 - `publish-lab-env.yml` files a publish request before it approves the environment. Since qBraid/qbraid-api#1334 the server approves only an environment with an open request, so every run failed at approve with `Environment must have status REQUESTED or PENDING to publish`. The request counts toward the API key owner's publish quota and notifies the platform admins ([#491](https://github.com/qBraid/pyqasm/pull/491), [#490](https://github.com/qBraid/pyqasm/issues/490)).
 
 ### Dependencies
+- Bumped `ossf/scorecard-action` from 2.5.0 to 2.6.0 ([#494](https://github.com/qBraid/pyqasm/pull/494)).
+- Bumped `github/codeql-action/upload-sarif` from 4.38.1 to 4.39.5 ([#497](https://github.com/qBraid/pyqasm/pull/497)).
+- Raised the `sphinx-autodoc-typehints` upper bound in the `docs` extra from `<3.2` to `<3.7` ([#499](https://github.com/qBraid/pyqasm/pull/499)).
+- Raised the `pillow` upper bound in the `test` and `visualization` extras from `<12.4.0` to `<13.1.0` ([#500](https://github.com/qBraid/pyqasm/pull/500)).
 
 ### Other
 
