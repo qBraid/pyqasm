@@ -18,6 +18,7 @@ Types of changes:
 - Added support for Python 3.15. Releases now publish CPython 3.15 wheels for Linux x86_64, macOS x86_64 and arm64, and Windows x86_64 ([#489](https://github.com/qBraid/pyqasm/pull/489), [#488](https://github.com/qBraid/pyqasm/issues/488)).
 
 ### Improved / Modified
+- Reduced the length of `visitor.py` by removing the `_handle_function_init_expression` function and adding the `check_only_return_empty` decorator for functions which can be given simple boiler-plate logic for the `self._check_only` parameter. ([#348](https://github.com/qBraid/pyqasm/pull/348))
 
 ### Deprecated
 
