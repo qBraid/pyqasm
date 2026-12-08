@@ -33,6 +33,7 @@ Types of changes:
 - Bumped `github/codeql-action/upload-sarif` from 4.38.1 to 4.39.5 ([#497](https://github.com/qBraid/pyqasm/pull/497)).
 - Raised the `sphinx-autodoc-typehints` upper bound in the `docs` extra from `<3.2` to `<3.7` ([#499](https://github.com/qBraid/pyqasm/pull/499)).
 - Raised the `pillow` upper bound in the `test` and `visualization` extras from `<12.4.0` to `<13.1.0` ([#500](https://github.com/qBraid/pyqasm/pull/500)).
+- Raised the `sphinx` upper bound in the `docs` extra from `<8.3.0` to `<9.1.0` ([#501](https://github.com/qBraid/pyqasm/pull/501)).
 
 ### Other
 
