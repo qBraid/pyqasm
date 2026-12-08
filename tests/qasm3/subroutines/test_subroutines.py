@@ -17,6 +17,7 @@ Module containing unit tests for parsing and unrolling programs that contain sub
 
 """
 
+import openqasm3
 import pytest
 
 from pyqasm.entrypoint import dumps, loads
@@ -578,6 +579,110 @@ def test_extern_function_call():
     result.unroll()
     unrolled_qasm = dumps(result)
 
+    check_unrolled_qasm(unrolled_qasm, expected_qasm)
+
+
+def test_extern_function_call_statement_round_trips():
+    """An extern call used as a statement is emitted as a statement and reparses."""
+    qasm3_string = """
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int);
+    qubit[2] q;
+    for int i in [0:1] {
+        my_extern(3);
+        x q[i];
+    }
+    int n = 1;
+    x q[n];
+    """
+
+    result = loads(qasm3_string)
+    result.unroll()
+    unrolled_qasm = dumps(result)
+
+    openqasm3.parse(unrolled_qasm)
+    expected_qasm = """
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int);
+    qubit[2] q;
+    my_extern(3);
+    x q[0];
+    my_extern(3);
+    x q[1];
+    x q[1];
+    """
+    check_unrolled_qasm(unrolled_qasm, expected_qasm)
+
+
+def test_extern_function_call_statement_in_subroutine():
+    """An extern call statement inside a subroutine keeps the rest of its body."""
+    qasm3_string = """
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int);
+    qubit[1] q;
+    def g(qubit a) -> int[32] {
+        my_extern(1);
+        x a;
+        return 2;
+    }
+    int[32] y = g(q[0]);
+    h q[0];
+    """
+
+    result = loads(qasm3_string)
+    result.unroll()
+    unrolled_qasm = dumps(result)
+
+    openqasm3.parse(unrolled_qasm)
+    expected_qasm = """
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int);
+    qubit[1] q;
+    my_extern(1);
+    x q[0];
+    h q[0];
+    """
+    check_unrolled_qasm(unrolled_qasm, expected_qasm)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "int[32] y = my_extern(3) + g();",
+        "int[32] y = f(my_extern(1));",
+    ],
+)
+def test_statement_call_keeps_enclosing_extern_declaration(declaration):
+    """A call statement evaluated inside an extern declaration keeps that declaration."""
+    qasm3_string = f"""
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int[32]) -> int[32];
+    qubit[1] q;
+    def touch() -> int[32] {{ return 1; }}
+    def g() -> int[32] {{ touch(); return 2; }}
+    def f(int[32] a) -> int[32] {{ if (1) {{ touch(); }} return 4; }}
+    {declaration}
+    h q[0];
+    """
+
+    result = loads(qasm3_string)
+    result.unroll()
+    unrolled_qasm = dumps(result)
+
+    openqasm3.parse(unrolled_qasm)
+    expected_qasm = f"""
+    OPENQASM 3.0;
+    include "stdgates.inc";
+    extern my_extern(int[32]) -> int[32];
+    qubit[1] q;
+    {declaration}
+    h q[0];
+    """
     check_unrolled_qasm(unrolled_qasm, expected_qasm)
 
 
