@@ -30,6 +30,7 @@ Types of changes:
 
 ### Dependencies
 - Bumped `ossf/scorecard-action` from 2.5.0 to 2.6.0 ([#494](https://github.com/qBraid/pyqasm/pull/494)).
+- Bumped `github/codeql-action/upload-sarif` from 4.38.1 to 4.39.5 ([#497](https://github.com/qBraid/pyqasm/pull/497)).
 
 ### Other
 
