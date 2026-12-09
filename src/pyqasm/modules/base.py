@@ -895,7 +895,7 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         if self._is_unrolled:
             return self._qasm_ast_to_str(self.unrolled_ast)
-        
+
         program = copy(self.original_program)
         program.statements = self._statements
 
