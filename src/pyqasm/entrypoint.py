@@ -32,6 +32,7 @@ from pyqasm.preprocess import (
     process_include_sources,
     process_include_statements,
     rewrite_opaque_declarations,
+    rewrite_power_operator,
 )
 
 if TYPE_CHECKING:
@@ -188,6 +189,7 @@ def loads(program: openqasm3.ast.Program | str, **kwargs) -> QasmModule:
             program = process_include_sources(program, include_dir)
         # after include resolution, so an opaque in a vendor include is rewritten too
         program, opaque_gates = rewrite_opaque_declarations(program)
+        program = rewrite_power_operator(program)
         try:
             program = openqasm3.parse(program, **_PARSE_KWARGS)
         except (openqasm3.parser.QASM3ParsingError, AttributeError) as err:

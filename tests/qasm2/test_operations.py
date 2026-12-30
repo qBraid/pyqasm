@@ -18,6 +18,8 @@ declarations.
 
 """
 
+import math
+
 import pytest
 
 from pyqasm.entrypoint import dumps, loads
@@ -241,3 +243,56 @@ def test_while_blacklist():
 
 
 # TODO : extend to more constructs
+
+
+@pytest.mark.parametrize(
+    "expression, value",
+    [
+        ("2^3", 8),
+        ("1+2^3", 9),
+        ("2*3^2", 18),
+        ("-2^2", -4),
+        ("2^0.5", 2**0.5),
+        ("pi^2", math.pi**2),
+        ("2^3 /* 5^2 */", 8),
+    ],
+)
+def test_caret_is_power_in_qasm2(expression, value):
+    """Test that ^ in OpenQASM 2 is a power and binds more tightly than the other operators."""
+    module = loads(f"""
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+rz({expression}) q[0];
+""")
+    module.unroll()
+    gate = module.unrolled_ast.statements[-1]
+    argument = gate.arguments[0]
+    sign = 1
+    if hasattr(argument, "expression"):
+        sign, argument = -1, argument.expression
+    assert sign * argument.value == pytest.approx(value)
+
+
+def test_power_is_printed_in_the_output_language():
+    """Test that a power is written as ^ in OpenQASM 2 and as ** in OpenQASM 3."""
+    module = loads("""
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+rz(2^3) q[0];
+""")
+    assert "rz(2 ^ 3) q[0];" in dumps(module)
+    assert "rz(2 ** 3) q[0];" in module.to_qasm3(as_str=True)
+
+
+def test_caret_is_xor_in_qasm3():
+    """Test that ^ in OpenQASM 3 is still a bitwise XOR."""
+    module = loads("""
+OPENQASM 3.0;
+include "stdgates.inc";
+qubit[1] q;
+rz(2^3) q[0];
+""")
+    module.unroll()
+    assert "rz(1) q[0];" in dumps(module)

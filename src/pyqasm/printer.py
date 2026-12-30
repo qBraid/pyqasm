@@ -340,6 +340,10 @@ class Qasm2Printer(Qasm3Printer):
         self._creg_sizes = creg_sizes or _classical_register_sizes(statements)
         self._qreg_sizes = qreg_sizes or _quantum_register_sizes(statements)
 
+    def _operator_name(self, node: qasm3_ast.BinaryExpression) -> str:
+        """Write a power as ``^``: OpenQASM 2.0 has no ``**``."""
+        return "^" if node.op.name == "**" else node.op.name
+
     def visit_BranchingStatement(  # pylint: disable=invalid-name
         self, node: qasm3_ast.BranchingStatement, context: PrinterState
     ) -> None:
