@@ -253,7 +253,8 @@ class QasmVisitor:
             list[QubitDeclaration]: The list containing the register,
                 or an empty list if self._check_only is True.
         """
-        logger.debug("Visiting register '%s'", str(register))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting register '%s'", str(register))
 
         current_size = len(self._qubit_labels)
         try:
@@ -320,7 +321,8 @@ class QasmVisitor:
             self._qubit_register_offsets[register_name] = self._qubit_register_max_offset
             self._qubit_register_max_offset += register_size
 
-        logger.debug("Added labels for register '%s'", str(register))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Added labels for register '%s'", str(register))
 
         if self._check_only:
             return []
@@ -656,7 +658,8 @@ class QasmVisitor:
             list[QuantumMeasurementStatement]: The list of unrolled measurements,
                 or an empty list if self._check_only is True.
         """
-        logger.debug("Visiting measurement statement '%s'", str(statement))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting measurement statement '%s'", str(statement))
 
         if not isinstance(statement.measure, qasm3_ast.QuantumMeasurement):
             # openqasm3 1.0.2 parses calls such as `measure_iq $0` into QuantumCallExpression
@@ -840,7 +843,8 @@ class QasmVisitor:
             list[QuantumReset]: The list of unrolled resets,
                 or an empty list if self._check_only is True.
         """
-        logger.debug("Visiting reset statement '%s'", str(statement))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting reset statement '%s'", str(statement))
         if self._resolve_unindexed_reset_qubit(statement):
             return [statement]
 
@@ -1241,7 +1245,8 @@ class QasmVisitor:
             ValidationError: If the number of qubits is invalid.
 
         """
-        logger.debug("Visiting basic gate operation '%s'", str(operation))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting basic gate operation '%s'", str(operation))
         inverse_action = None
         if ctrls is None:
             ctrls = []
@@ -1376,7 +1381,8 @@ class QasmVisitor:
             list[QuantumGate | QuantumPhase]: The list of gates and phase operations
                 after unrolling, or an empty list if self._check_only is True.
         """
-        logger.debug("Visiting custom gate operation '%s'", str(operation))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting custom gate operation '%s'", str(operation))
         if ctrls is None:
             ctrls = []
         gate_name: str = operation.name.name
@@ -1504,7 +1510,8 @@ class QasmVisitor:
             list[QuantumGate]: The list containing the quantum gate that was collected,
                 or an empty list if self._check_only is True.
         """
-        logger.debug("Visiting external gate operation '%s'", str(operation))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting external gate operation '%s'", str(operation))
         gate_name: str = operation.name.name
         if ctrls is None:
             ctrls = []
@@ -1597,7 +1604,8 @@ class QasmVisitor:
             list[QuantumPhase]: The unrolled quantum phase operation, or an empty list
                 if self._check_only is True.
         """
-        logger.debug("Visiting phase operation '%s'", str(operation))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting phase operation '%s'", str(operation))
         if ctrls is None:
             ctrls = []
 
@@ -3667,7 +3675,8 @@ class QasmVisitor:
         Returns:
             list[Statement]: The list of unrolled statements.
         """
-        logger.debug("Visiting statement '%s'", str(statement))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting statement '%s'", str(statement))
         result = []
 
         if not isinstance(statement, qasm3_ast.Box):

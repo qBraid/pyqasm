@@ -18,6 +18,9 @@ Types of changes:
 - Added support for Python 3.15. Releases now publish CPython 3.15 wheels for Linux x86_64, macOS x86_64 and arm64, and Windows x86_64 ([#489](https://github.com/qBraid/pyqasm/pull/489), [#488](https://github.com/qBraid/pyqasm/issues/488)).
 
 ### Improved / Modified
+- `validate()` and `unroll()` take about 40% less time for a circuit of 3,000 gates, and `depth()` about 60% less. `copy()`, which every operation with `in_place=False` calls, takes about 70% less ([#513](https://github.com/qBraid/pyqasm/pull/513)).
+
+- `loads()` and `load()` are faster on circuits of plain gate, `measure`, `reset` and `barrier` lines. pyqasm builds the nodes of those lines straight from the text and leaves the rest to the `openqasm3` parser. The program it returns is the same, source spans included. Errors are the same too, except where a limit of Python itself, such as the recursion limit, ended the parse. This works with `openqasm3` 1.0.0 to 1.0.2; with any other release pyqasm calls `openqasm3.parse` as before ([#513](https://github.com/qBraid/pyqasm/pull/513)).
 
 ### Deprecated
 

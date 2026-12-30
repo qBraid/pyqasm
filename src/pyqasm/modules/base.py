@@ -18,7 +18,10 @@ Definition of the base Qasm module
 
 from __future__ import annotations
 
+import copyreg
 import functools
+import io
+import pickle
 from abc import ABC, abstractmethod
 from collections import Counter
 from copy import copy, deepcopy
@@ -146,6 +149,28 @@ def copy_block(block: qasm3_ast.CompoundStatement, statements: list) -> qasm3_as
     new_block = copy(block)
     new_block.statements = statements
     return new_block
+
+
+class _KnownTypesPickler(pickle.Pickler):
+    """Refuses every object that is not of a type pyqasm knows, before it runs any code of it.
+
+    pickle and deepcopy treat plain Python values and the classes of these packages alike. They
+    can differ for anything else that a caller attached, such as a bound method or an object
+    with its own way to be copied.
+    """
+
+    _PACKAGES = ("pyqasm", "openqasm3", "openpulse")
+
+    def reducer_override(self, obj: Any) -> Any:
+        """Called for each object but plain numbers, strings, lists, tuples, sets and dicts."""
+        # not isinstance(), which can ask the object for its class
+        cls = obj if issubclass(type(obj), type) else type(obj)
+        if (
+            cls.__module__.partition(".")[0] not in self._PACKAGES
+            or cls in copyreg.dispatch_table  # a caller registered a function for it
+        ):
+            raise pickle.PicklingError("deepcopy may copy this object differently")
+        return NotImplemented
 
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -894,8 +919,21 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
         return self._qasm_ast_to_str(self.original_program)
 
     def copy(self) -> QasmModule:
-        """Return a deep copy of the module."""
-        return deepcopy(self)
+        """Return a deep copy of the module.
+
+        ``pickle`` makes it, which is faster than ``copy.deepcopy``, if the module holds only
+        plain Python values and objects of pyqasm and its parser. Otherwise ``deepcopy`` does.
+        ``pickle`` can make new number objects. That shows only for NaN, which compares unequal
+        even to itself: a syntax tree that holds one can compare unequal to its copy.
+        """
+        try:
+            buffer = io.BytesIO()
+            # protocol 4 is the one deepcopy asks an object for
+            _KnownTypesPickler(buffer, 4).dump(self)
+            return pickle.loads(buffer.getvalue())
+        except Exception:  # pylint: disable=broad-exception-caught
+            # nothing of the caller's has run yet, so deepcopy raises any error of its own
+            return deepcopy(self)
 
     def finalize(self, statements: list[qasm3_ast.Statement]) -> list[qasm3_ast.Statement]:
         """Apply dialect-specific transformations to the finalized statement list.

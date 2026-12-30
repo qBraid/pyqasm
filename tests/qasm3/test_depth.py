@@ -17,9 +17,16 @@ Module containing unit tests for calculating program depth.
 
 """
 
+import copyreg
+from copy import deepcopy
+from enum import Enum
+
+import openqasm3
 import pytest
+from openqasm3.ast import QuantumGate
 
 from pyqasm.entrypoint import loads
+from pyqasm.modules import Qasm3Module
 
 
 def test_gate_depth():
@@ -802,3 +809,168 @@ def test_external_gate_in_conditional_on_idle_qubits_depth(external_gates):
     result = loads(qasm3_string)
     result.unroll(external_gates=external_gates)
     assert result.depth() == 2
+
+
+PLAIN_PROGRAM = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[1] q;\nh q[0];\nx q[0];\n'
+
+
+class WithoutLastGate(Qasm3Module):
+    """Copies all but the last statement. At module level, so that it can be pickled."""
+
+    def __deepcopy__(self, memo):
+        other = loads(str(self))
+        other._statements.pop()
+        return other
+
+
+class OwnGate(QuantumGate):
+    """A gate class of the caller, which deepcopy turns into the gate class pyqasm knows."""
+
+    def __deepcopy__(self, memo):
+        gate = QuantumGate.__new__(QuantumGate)
+        gate.__dict__ = deepcopy(vars(self), memo)
+        return gate
+
+
+class AtMostThree(list):
+    """Statements that deepcopy cuts short, since it fills its copy with append()."""
+
+    def append(self, item):
+        if len(self) < 3:
+            super().append(item)
+
+
+def test_depth_works_on_a_copy_made_the_way_the_module_asks_for():
+    """It copies with pickle, but not what cannot be pickled or a class with its own copy."""
+    module = loads(PLAIN_PROGRAM)
+    module.note = lambda: None
+    assert module.depth() == 2
+    module = loads(PLAIN_PROGRAM)
+    module.__class__ = WithoutLastGate
+    assert module.depth() == 1
+
+
+def test_depth_works_on_the_copy_deepcopy_makes_of_the_statements():
+    """Test statements that pickle would copy in another way than deepcopy does."""
+    program = openqasm3.parse(PLAIN_PROGRAM)
+    program.statements[-1].__class__ = OwnGate  # as it is, the visitor refuses this class
+    assert loads(program).depth() == 2
+    program = openqasm3.parse(PLAIN_PROGRAM)
+    program.statements = AtMostThree(program.statements)
+    assert loads(program).depth() == 1
+
+
+class OwnUnroll(Qasm3Module):
+    """A caller's module class."""
+
+    def unroll(self, **kwargs):
+        """Does nothing."""
+
+
+class OwnSetting(Enum):
+    """A caller's enum with its own way to be pickled, which deepcopy does not use."""
+
+    ON = 1
+
+    def __reduce_ex__(self, protocol):
+        return str, ("restored",)
+
+
+class OwnSettings(dict):
+    """A mapping of the caller that takes entries only once its attributes are set."""
+
+    def __init__(self):
+        super().__init__()
+        self.is_open = True
+
+    def __setitem__(self, key, value):
+        if getattr(self, "is_open", False):
+            super().__setitem__(key, value)
+
+
+class CopiedOnce:
+    """An object of the caller that refuses its first copy."""
+
+    def __init__(self):
+        self.attempts = []
+
+    def __reduce_ex__(self, protocol):
+        self.attempts.append(protocol)
+        if len(self.attempts) == 1:
+            raise RuntimeError("no copy")
+        return CopiedOnce, ()
+
+
+class Proxy:
+    """A caller's object that says it is of another class, and remembers being asked."""
+
+    asked = 0
+
+    @property
+    def __class__(self):
+        Proxy.asked += 1
+        return Proxy
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+def test_copy_runs_no_code_of_what_a_caller_attached_before_deepcopy():
+    """Test that finding out what an object is does not go through the object itself."""
+    module = loads(PLAIN_PROGRAM)
+    module.proxy = Proxy()
+    Proxy.asked = 0
+    module.copy()
+    assert Proxy.asked == 0
+
+
+def test_copy_calls_a_reducer_that_a_caller_registered_once(monkeypatch):
+    """Test that an error of a function registered with copyreg reaches the caller."""
+    calls = []
+
+    def reduce(gate):
+        calls.append(gate)
+        raise RuntimeError("no copy")
+
+    monkeypatch.setitem(copyreg.dispatch_table, QuantumGate, reduce)
+    with pytest.raises(RuntimeError, match="no copy"):
+        loads(PLAIN_PROGRAM).copy()
+    assert len(calls) == 1
+
+
+def test_copy_treats_what_a_caller_attached_as_deepcopy_does():
+    """Pickle would bind the method again, fill the mapping first and use the enum's own way."""
+    module = loads(PLAIN_PROGRAM)
+    own = OwnUnroll(module.name, module.original_program)
+    own.unroll = super(OwnUnroll, own).unroll
+    assert own.depth() == 2
+
+    events = []
+    module.record = events.append
+    module.copy().record("seen")
+    assert events == ["seen"]
+
+    module = loads(PLAIN_PROGRAM)
+    module.setting = OwnSetting.ON
+    module.settings = OwnSettings()
+    module.settings["format"] = "counts"
+    copied = module.copy()
+    assert copied.setting is OwnSetting.ON
+    assert copied.settings == {"format": "counts"}
+
+    module = loads(PLAIN_PROGRAM)
+    module.attached = CopiedOnce()
+    with pytest.raises(RuntimeError, match="no copy"):
+        module.copy()
+    assert len(module.attached.attempts) == 1
+
+
+@pytest.mark.skipif(
+    openqasm3.__version__ not in ("1.0.0", "1.0.1", "1.0.2"),
+    reason="pyqasm reads plain lines directly only with these openqasm3 releases",
+)
+def test_depth_of_plain_gates_needs_no_parser_and_no_deepcopy(monkeypatch):
+    """Test that loads() reads plain lines itself and that depth() copies the result with pickle."""
+    monkeypatch.setattr(openqasm3, "parse", None)
+    monkeypatch.setattr("pyqasm.modules.base.deepcopy", None)
+    assert loads(PLAIN_PROGRAM).depth() == 2
