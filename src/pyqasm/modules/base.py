@@ -18,6 +18,7 @@ Definition of the base Qasm module
 
 from __future__ import annotations
 
+import copyreg
 import functools
 import io
 import pickle
@@ -164,8 +165,11 @@ class _KnownTypesPickler(pickle.Pickler):
         """Called for each object but plain numbers, strings, lists, tuples, sets and dicts."""
         # not isinstance(), which can ask the object for its class
         cls = obj if issubclass(type(obj), type) else type(obj)
-        if cls.__module__.partition(".")[0] not in self._PACKAGES:
-            raise pickle.PicklingError(f"{cls} may be copied differently by deepcopy")
+        if (
+            cls.__module__.partition(".")[0] not in self._PACKAGES
+            or cls in copyreg.dispatch_table  # a caller registered a function for it
+        ):
+            raise pickle.PicklingError("deepcopy may copy this object differently")
         return NotImplemented
 
 
@@ -919,8 +923,8 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         ``pickle`` makes it, which is faster than ``copy.deepcopy``, if the module holds only
         plain Python values and objects of pyqasm and its parser. Otherwise ``deepcopy`` does.
-        Numbers in the copy can then be new objects. That shows only for NaN, which equals
-        nothing but itself: the copy's NaN is not the one in the module.
+        ``pickle`` can make new number objects. That shows only for NaN, which compares unequal
+        even to itself: a syntax tree that holds one can compare unequal to its copy.
         """
         try:
             buffer = io.BytesIO()

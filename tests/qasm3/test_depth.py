@@ -17,6 +17,7 @@ Module containing unit tests for calculating program depth.
 
 """
 
+import copyreg
 from copy import deepcopy
 from enum import Enum
 
@@ -921,6 +922,20 @@ def test_copy_runs_no_code_of_what_a_caller_attached_before_deepcopy():
     Proxy.asked = 0
     module.copy()
     assert Proxy.asked == 0
+
+
+def test_copy_calls_a_reducer_that_a_caller_registered_once(monkeypatch):
+    """Test that an error of a function registered with copyreg reaches the caller."""
+    calls = []
+
+    def reduce(gate):
+        calls.append(gate)
+        raise RuntimeError("no copy")
+
+    monkeypatch.setitem(copyreg.dispatch_table, QuantumGate, reduce)
+    with pytest.raises(RuntimeError, match="no copy"):
+        loads(PLAIN_PROGRAM).copy()
+    assert len(calls) == 1
 
 
 def test_copy_treats_what_a_caller_attached_as_deepcopy_does():
