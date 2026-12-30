@@ -919,7 +919,8 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         ``pickle`` makes it, which is faster than ``copy.deepcopy``, if the module holds only
         plain Python values and objects of pyqasm and its parser. Otherwise ``deepcopy`` does.
-        Numbers in the copy are equal to those in the module, but can be other objects.
+        Numbers in the copy can then be new objects. That shows only for NaN, which equals
+        nothing but itself: the copy's NaN is not the one in the module.
         """
         try:
             buffer = io.BytesIO()
