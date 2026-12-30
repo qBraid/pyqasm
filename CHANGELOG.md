@@ -19,6 +19,8 @@ Types of changes:
 
 ### Improved / Modified
 
+- `loads()` and `load()` are faster on circuits of plain gate, `measure`, `reset` and `barrier` lines. pyqasm builds the nodes of those lines straight from the text and leaves the rest to the `openqasm3` parser. The program it returns is the same, source spans included. Errors are the same too, except where a limit of Python itself, such as the recursion limit, ended the parse. This works with `openqasm3` 1.0.0 to 1.0.2; with any other release pyqasm calls `openqasm3.parse` as before.
+
 ### Deprecated
 
 ### Removed

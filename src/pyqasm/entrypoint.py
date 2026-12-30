@@ -44,6 +44,10 @@ _PARSE_KWARGS = (
     else {}
 )
 
+# The direct parser copies what these openqasm3 releases do and uses their internal names. To
+# add a release, run tests/test_direct_parser.py with it installed and list it here.
+_DIRECT_PARSER_VERSIONS = ("1.0.0", "1.0.1", "1.0.2")
+
 # maps each documented loads() kwarg to the module attribute that stores it
 _LOADS_KWARG_ATTRS = {
     "device_qubits": "_device_qubits",
@@ -132,6 +136,20 @@ def load(filename: str, **kwargs) -> QasmModule:
     return loads(program, **kwargs)
 
 
+def _parse(program: str) -> openqasm3.ast.Program:
+    """Parse a program into the tree that ``openqasm3.parse`` builds, the fast way if possible."""
+    if getattr(openqasm3, "__version__", None) in _DIRECT_PARSER_VERSIONS:
+        # imported only here, since another release may not have the names it needs
+        from pyqasm._direct_parser import (  # pylint: disable=import-outside-toplevel
+            parse_directly,
+        )
+
+        parsed = parse_directly(program)
+        if parsed is not None:
+            return parsed
+    return openqasm3.parse(program, **_PARSE_KWARGS)
+
+
 def loads(program: openqasm3.ast.Program | str, **kwargs) -> QasmModule:
     """Loads an OpenQASM program into a `QasmModule` object.
 
@@ -189,7 +207,7 @@ def loads(program: openqasm3.ast.Program | str, **kwargs) -> QasmModule:
         # after include resolution, so an opaque in a vendor include is rewritten too
         program, opaque_gates = rewrite_opaque_declarations(program)
         try:
-            program = openqasm3.parse(program, **_PARSE_KWARGS)
+            program = _parse(program)
         except (openqasm3.parser.QASM3ParsingError, AttributeError) as err:
             # openqasm3 can raise AttributeError on empty/whitespace-only input
             raise ValidationError(
