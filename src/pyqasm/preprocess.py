@@ -114,6 +114,25 @@ def rewrite_opaque_declarations(program: str) -> tuple[str, set[str]]:
     return PATTERNS["opaque"].sub(_replace, code), names
 
 
+def rewrite_power_operator(program: str) -> str:
+    """Rewrite the OpenQASM 2 power operator ``^`` into ``**``.
+
+    The ``openqasm3`` parser pyqasm routes qasm2 through reads ``^`` as a bitwise XOR that
+    binds more loosely than ``+``, so this runs before parsing (issue #509). Gated on the
+    qasm2 header, since ``^`` is XOR in OpenQASM 3.
+
+    Args:
+        program (str): The OpenQASM program text.
+
+    Returns:
+        str: The rewritten program.
+    """
+    code = _blank_comments(program)
+    if not PATTERNS["openqasm2"].search(code):
+        return program
+    return code.replace("^", "**")
+
+
 def process_include_statements(filename: str, include_dir: str | None = None) -> str:
     """
     Recursively processes include statements in an OpenQASM file, replacing them with the

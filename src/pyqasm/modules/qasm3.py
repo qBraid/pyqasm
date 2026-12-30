@@ -80,6 +80,10 @@ class Qasm3Printer(Printer):
         finally:
             self._printing_gate_expr = False
 
+    def _operator_name(self, node: BinaryExpression) -> str:
+        """Return the spelling of a binary operator in the output language."""
+        return node.op.name
+
     def visit_BinaryExpression(self, node: BinaryExpression, context: PrinterState) -> None:
         """Write a binary expression, compacting the operator inside gate arguments.
 
@@ -98,7 +102,8 @@ class Qasm3Printer(Printer):
             and self._printing_gate_expr
             and node.op in _COMPACT_OPERATORS
         )
-        self.stream.write(node.op.name if compact else f" {node.op.name} ")
+        op_name = self._operator_name(node)
+        self.stream.write(op_name if compact else f" {op_name} ")
         if properties.precedence(node.rhs) <= our_precedence:
             self.stream.write("(")
             self.visit(node.rhs, context)
