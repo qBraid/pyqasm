@@ -19,10 +19,12 @@ Definition of the base Qasm module
 from __future__ import annotations
 
 import functools
+import io
 import pickle
 from abc import ABC, abstractmethod
 from collections import Counter
 from copy import copy, deepcopy
+from enum import Enum
 from typing import Any, Callable, Iterator, Optional, Sequence, TypeVar
 
 import openqasm3.ast as qasm3_ast
@@ -147,6 +149,22 @@ def copy_block(block: qasm3_ast.CompoundStatement, statements: list) -> qasm3_as
     new_block = copy(block)
     new_block.statements = statements
     return new_block
+
+
+class _SameAsDeepcopy(pickle.Pickler):
+    """Pickles an object only if ``deepcopy`` copies it by the same steps as ``pickle``."""
+
+    def reducer_override(self, obj: Any) -> Any:
+        hook = getattr(obj, "__deepcopy__", None)
+        # deepcopy keeps a class as it is, and so does the hook of an enum member
+        if isinstance(obj, type) or getattr(hook, "__func__", None) is Enum.__deepcopy__:
+            hook = None
+        # the unpickler fills a subclass of list with extend(), deepcopy with append()
+        # pylint: disable-next=unidiomatic-typecheck
+        own_list = isinstance(obj, list) and type(obj) is not list
+        if hook is not None or own_list:
+            raise pickle.PicklingError("deepcopy copies this object in another way")
+        return NotImplemented
 
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -436,15 +454,6 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         return curr_module
 
-    def _copy_for_depth(self) -> QasmModule:
-        """Return copy(), made with pickle where possible, in about a quarter of the time."""
-        if type(self).__module__.startswith("pyqasm."):  # other subclasses may copy differently
-            try:
-                return pickle.loads(pickle.dumps(self, pickle.HIGHEST_PROTOCOL))
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass  # it holds something that cannot be pickled
-        return self.copy()
-
     @track_user_operation
     def depth(self, decompose_native_gates: bool = True) -> int:
         """Calculate the depth of the unrolled openqasm program.
@@ -465,7 +474,7 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
         # TODO: optimize by tracking whether the program changed since we
         # last calculated the depth
 
-        qasm_module = self._copy_for_depth()
+        qasm_module = self.copy()
         qasm_module._qubit_depths = {}
         qasm_module._clbit_depths = {}
         qasm_module._decompose_native_gates = decompose_native_gates
@@ -904,8 +913,19 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
         return self._qasm_ast_to_str(self.original_program)
 
     def copy(self) -> QasmModule:
-        """Return a deep copy of the module."""
-        return deepcopy(self)
+        """Return a deep copy of the module.
+
+        The copy is the one ``copy.deepcopy`` makes. It is made with ``pickle``, which is faster,
+        unless the module holds an object that cannot be pickled or that ``deepcopy`` copies in
+        another way.
+        """
+        try:
+            buffer = io.BytesIO()
+            # protocol 4 is the one deepcopy asks an object for
+            _SameAsDeepcopy(buffer, 4).dump(self)
+            return pickle.loads(buffer.getvalue())
+        except Exception:  # pylint: disable=broad-exception-caught
+            return deepcopy(self)
 
     def finalize(self, statements: list[qasm3_ast.Statement]) -> list[qasm3_ast.Statement]:
         """Apply dialect-specific transformations to the finalized statement list.

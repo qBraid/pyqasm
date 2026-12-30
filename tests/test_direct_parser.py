@@ -25,8 +25,13 @@ import openqasm3
 import pytest
 
 import pyqasm
-from pyqasm import _direct_parser, entrypoint
-from pyqasm.entrypoint import _PARSE_KWARGS, _parse
+from pyqasm.entrypoint import _DIRECT_PARSER_VERSIONS, _PARSE_KWARGS, _parse
+
+if openqasm3.__version__ not in _DIRECT_PARSER_VERSIONS:
+    pytest.skip("pyqasm does not read this openqasm3 release directly", allow_module_level=True)
+
+# imported only now, since another release may not have the names it needs
+from pyqasm import _direct_parser  # pylint: disable=wrong-import-position
 
 HEADER = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[4] q;\nbit[4] c;\n'
 RUN = "h q[0];\ncx q[0], q[1];\nrz(pi/2) q[2];\n"
@@ -59,6 +64,7 @@ PLAIN = {
     "leading zeros and long indices": f"h q[007];\nh q[{'9' * 50}];",
     "gate definition before": "gate g a, b {\nh a;\ncx a, b;\n}\nh q[0];\nh q[1];",
     "block comment before": "/* http://x */\nh q[0];\nh q[1];",
+    "single line under an if": "if (c[0])\nx q[0];\nint a;\nh q[0];\nh q[1];",
 }
 
 # lines that only look plain, or programs where one wrong step moves or hides an error
@@ -125,12 +131,6 @@ TRAPS = {
     "misplaced break": f"{RUN}break;\n{RUN}",
     "misplaced include": f'if (true) {{ include "a.inc"; }}\n{RUN}',
 }
-
-
-@pytest.fixture(autouse=True)
-def use_the_direct_parser(monkeypatch):
-    """Use the direct parser with the installed openqasm3, also when it is not listed yet."""
-    monkeypatch.setattr(entrypoint, "_DIRECT_PARSER_VERSIONS", (openqasm3.__version__,))
 
 
 def describe(node):
@@ -209,7 +209,9 @@ def test_time_is_linear_in_the_spaces_of_a_line(line):
     """Test that a line with 20,000 spaces is read at once; quadratic time is over ten seconds."""
     text = line.format(" " * 20_000)
     start = time.process_time()
-    _direct_parser._read_line(text, 1, 0)
+    match = _direct_parser._match_line(text)
+    if match:
+        _direct_parser._read_line(match, 1, 0)
     assert time.process_time() - start < 1
 
 

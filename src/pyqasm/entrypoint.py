@@ -45,7 +45,7 @@ _PARSE_KWARGS = (
 )
 
 # The direct parser copies what these openqasm3 releases do and uses their internal names. To
-# add a release, run tests/test_direct_parser.py with it installed and list it here.
+# add a release, list it here and run tests/test_direct_parser.py with it installed.
 _DIRECT_PARSER_VERSIONS = ("1.0.0", "1.0.1", "1.0.2")
 
 # maps each documented loads() kwarg to the module attribute that stores it
