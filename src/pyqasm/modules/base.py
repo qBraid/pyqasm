@@ -162,7 +162,8 @@ class _KnownTypesPickler(pickle.Pickler):
 
     def reducer_override(self, obj: Any) -> Any:
         """Called for each object but plain numbers, strings, lists, tuples, sets and dicts."""
-        cls = obj if isinstance(obj, type) else type(obj)
+        # not isinstance(), which can ask the object for its class
+        cls = obj if issubclass(type(obj), type) else type(obj)
         if cls.__module__.partition(".")[0] not in self._PACKAGES:
             raise pickle.PicklingError(f"{cls} may be copied differently by deepcopy")
         return NotImplemented
@@ -918,6 +919,7 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         ``pickle`` makes it, which is faster than ``copy.deepcopy``, if the module holds only
         plain Python values and objects of pyqasm and its parser. Otherwise ``deepcopy`` does.
+        Numbers in the copy are equal to those in the module, but can be other objects.
         """
         try:
             buffer = io.BytesIO()

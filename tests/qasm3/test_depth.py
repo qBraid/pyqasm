@@ -900,6 +900,29 @@ class CopiedOnce:
         return CopiedOnce, ()
 
 
+class Proxy:
+    """A caller's object that says it is of another class, and remembers being asked."""
+
+    asked = 0
+
+    @property
+    def __class__(self):
+        Proxy.asked += 1
+        return Proxy
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+def test_copy_runs_no_code_of_what_a_caller_attached_before_deepcopy():
+    """Test that finding out what an object is does not go through the object itself."""
+    module = loads(PLAIN_PROGRAM)
+    module.proxy = Proxy()
+    Proxy.asked = 0
+    module.copy()
+    assert Proxy.asked == 0
+
+
 def test_copy_treats_what_a_caller_attached_as_deepcopy_does():
     """Pickle would bind the method again, fill the mapping first and use the enum's own way."""
     module = loads(PLAIN_PROGRAM)
