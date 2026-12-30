@@ -18,6 +18,7 @@ Module containing unit tests for calculating program depth.
 """
 
 from copy import deepcopy
+from enum import Enum
 
 import openqasm3
 import pytest
@@ -856,6 +857,74 @@ def test_depth_works_on_the_copy_deepcopy_makes_of_the_statements():
     program = openqasm3.parse(PLAIN_PROGRAM)
     program.statements = AtMostThree(program.statements)
     assert loads(program).depth() == 1
+
+
+class OwnUnroll(Qasm3Module):
+    """A caller's module class."""
+
+    def unroll(self, **kwargs):
+        """Does nothing."""
+
+
+class OwnSetting(Enum):
+    """A caller's enum with its own way to be pickled, which deepcopy does not use."""
+
+    ON = 1
+
+    def __reduce_ex__(self, protocol):
+        return str, ("restored",)
+
+
+class OwnSettings(dict):
+    """A mapping of the caller that takes entries only once its attributes are set."""
+
+    def __init__(self):
+        super().__init__()
+        self.is_open = True
+
+    def __setitem__(self, key, value):
+        if getattr(self, "is_open", False):
+            super().__setitem__(key, value)
+
+
+class CopiedOnce:
+    """An object of the caller that refuses its first copy."""
+
+    def __init__(self):
+        self.attempts = []
+
+    def __reduce_ex__(self, protocol):
+        self.attempts.append(protocol)
+        if len(self.attempts) == 1:
+            raise RuntimeError("no copy")
+        return CopiedOnce, ()
+
+
+def test_copy_treats_what_a_caller_attached_as_deepcopy_does():
+    """Pickle would bind the method again, fill the mapping first and use the enum's own way."""
+    module = loads(PLAIN_PROGRAM)
+    own = OwnUnroll(module.name, module.original_program)
+    own.unroll = super(OwnUnroll, own).unroll
+    assert own.depth() == 2
+
+    events = []
+    module.record = events.append
+    module.copy().record("seen")
+    assert events == ["seen"]
+
+    module = loads(PLAIN_PROGRAM)
+    module.setting = OwnSetting.ON
+    module.settings = OwnSettings()
+    module.settings["format"] = "counts"
+    copied = module.copy()
+    assert copied.setting is OwnSetting.ON
+    assert copied.settings == {"format": "counts"}
+
+    module = loads(PLAIN_PROGRAM)
+    module.attached = CopiedOnce()
+    with pytest.raises(RuntimeError, match="no copy"):
+        module.copy()
+    assert len(module.attached.attempts) == 1
 
 
 @pytest.mark.skipif(

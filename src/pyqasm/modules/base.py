@@ -24,7 +24,6 @@ import pickle
 from abc import ABC, abstractmethod
 from collections import Counter
 from copy import copy, deepcopy
-from enum import Enum
 from typing import Any, Callable, Iterator, Optional, Sequence, TypeVar
 
 import openqasm3.ast as qasm3_ast
@@ -151,19 +150,21 @@ def copy_block(block: qasm3_ast.CompoundStatement, statements: list) -> qasm3_as
     return new_block
 
 
-class _SameAsDeepcopy(pickle.Pickler):
-    """Pickles an object only if ``deepcopy`` copies it by the same steps as ``pickle``."""
+class _KnownTypesPickler(pickle.Pickler):
+    """Refuses every object that is not of a type pyqasm knows, before it runs any code of it.
+
+    pickle and deepcopy treat plain Python values and the classes of these packages alike. They
+    can differ for anything else that a caller attached, such as a bound method or an object
+    with its own way to be copied.
+    """
+
+    _PACKAGES = ("pyqasm", "openqasm3", "openpulse")
 
     def reducer_override(self, obj: Any) -> Any:
-        hook = getattr(obj, "__deepcopy__", None)
-        # deepcopy keeps a class as it is, and so does the hook of an enum member
-        if isinstance(obj, type) or getattr(hook, "__func__", None) is Enum.__deepcopy__:
-            hook = None
-        # the unpickler fills a subclass of list with extend(), deepcopy with append()
-        # pylint: disable-next=unidiomatic-typecheck
-        own_list = isinstance(obj, list) and type(obj) is not list
-        if hook is not None or own_list:
-            raise pickle.PicklingError("deepcopy copies this object in another way")
+        """Called for each object but plain numbers, strings, lists, tuples, sets and dicts."""
+        cls = obj if isinstance(obj, type) else type(obj)
+        if cls.__module__.partition(".")[0] not in self._PACKAGES:
+            raise pickle.PicklingError(f"{cls} may be copied differently by deepcopy")
         return NotImplemented
 
 
@@ -915,16 +916,16 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
     def copy(self) -> QasmModule:
         """Return a deep copy of the module.
 
-        The copy is the one ``copy.deepcopy`` makes. It is made with ``pickle``, which is faster,
-        unless the module holds an object that cannot be pickled or that ``deepcopy`` copies in
-        another way.
+        ``pickle`` makes it, which is faster than ``copy.deepcopy``, if the module holds only
+        plain Python values and objects of pyqasm and its parser. Otherwise ``deepcopy`` does.
         """
         try:
             buffer = io.BytesIO()
             # protocol 4 is the one deepcopy asks an object for
-            _SameAsDeepcopy(buffer, 4).dump(self)
+            _KnownTypesPickler(buffer, 4).dump(self)
             return pickle.loads(buffer.getvalue())
         except Exception:  # pylint: disable=broad-exception-caught
+            # nothing of the caller's has run yet, so deepcopy raises any error of its own
             return deepcopy(self)
 
     def finalize(self, statements: list[qasm3_ast.Statement]) -> list[qasm3_ast.Statement]:
