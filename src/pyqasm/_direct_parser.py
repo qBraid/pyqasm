@@ -73,26 +73,27 @@ from openqasm3.parser import (
 # match can take quadratic time.
 _NAME = r"[^\W\d]\w*+"
 _FLOAT = r"(?:[0-9]++\.[0-9]*+|\.[0-9]++)(?:[eE][+-]?[0-9]++)?+|[0-9]++[eE][+-]?[0-9]++"
-# A line holds several factors and operands, so their groups have no names. `_ANGLE_PART` and
-# `_OPERAND` read one at a time, with the patterns that the line was matched with.
-_FACTOR = rf"[ \t]*+(-)?+[ \t]*+(({_FLOAT})|([0-9]++)|{_NAME})[ \t]*+"
-_ANGLE_PART = re.compile(rf"{_FACTOR}([-+*/,]?)")
-_BIT = rf"({_NAME})(?:\[([0-9]++)\])?+"
-_QUBIT = rf"(?:(\$[0-9]++)|{_BIT})"
-_OPERAND = re.compile(_QUBIT)
+# One factor and one operand, with a group for each part. In a line they repeat, so there they
+# stand without groups: Python 3.11 can raise SystemError for a group in a possessive repeat.
+_FACTOR_PARTS = rf"[ \t]*+(-?)[ \t]*+(({_FLOAT})|([0-9]++)|{_NAME})[ \t]*+"
+_QUBIT_PARTS = rf"(?:(\$[0-9]++)|({_NAME})(?:\[([0-9]++)\])?)"
+_ANGLE_PART = re.compile(rf"{_FACTOR_PARTS}([-+*/,]?)")
+_OPERAND = re.compile(_QUBIT_PARTS)
+_FACTOR, _QUBIT = (re.sub(r"\((?!\?)", "(?:", parts) for parts in (_FACTOR_PARTS, _QUBIT_PARTS))
+_BIT = rf"{_NAME}(?:\[[0-9]++\])?"
 _LINE_END = r"[ \t]*+(?P<end>;)[ \t]*+(?://[^\r]*+)?+\r?+"
 
 # `name(angles) qubits;`, which also covers `barrier` and `reset`. The parser builds an
 # expression by recursion and can reach Python's limit, so a long one is left to it.
 _GATE_LINE = re.compile(
     rf"[ \t]*+(?P<name>{_NAME})[ \t]*+"
-    rf"(?:\((?P<angles>{_FACTOR}(?:[-+*/,]{_FACTOR}){{0,30}}+)\)[ \t]*+)?+"
+    rf"(?:\((?P<angles>{_FACTOR}(?:[-+*/,]{_FACTOR}){{0,30}}+)\)[ \t]*+)?"
     rf"(?P<qubits>{_QUBIT}(?:[ \t]*+,[ \t]*+{_QUBIT})*+){_LINE_END}"
 )
 # `measure qubit;`, `measure qubit -> bit;` and `bit = measure qubit;`
 _MEASURE_LINE = re.compile(
-    rf"[ \t]*+(?:(?P<left>{_BIT})[ \t]*+=[ \t]*+)?+(?P<measure>measure)(?!\w)[ \t]*+"
-    rf"(?P<qubit>{_QUBIT})(?:[ \t]*+->[ \t]*+(?P<right>{_BIT}))?+{_LINE_END}"
+    rf"[ \t]*+(?:(?P<left>{_BIT})[ \t]*+=[ \t]*+)?(?P<measure>measure)(?!\w)[ \t]*+"
+    rf"(?P<qubit>{_QUBIT})(?:[ \t]*+->[ \t]*+(?P<right>{_BIT}))?{_LINE_END}"
 )
 _BLANK_LINE = re.compile(r"[ \t]*+(?://[^\r]*+)?+\r?+")
 
