@@ -819,7 +819,8 @@ class OpenPulseVisitor:
         Returns:
             list[Statement]: The list of resulting statements.
         """
-        logger.debug("Visiting statement '%s'", str(statement))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug("Visiting statement '%s'", str(statement))
         result = []
         visit_map = {
             qasm3_ast.QuantumBarrier: self._visit_barrier,

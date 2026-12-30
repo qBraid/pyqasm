@@ -20,6 +20,7 @@ Module containing unit tests for calculating program depth.
 import pytest
 
 from pyqasm.entrypoint import loads
+from pyqasm.modules import Qasm3Module
 
 
 def test_gate_depth():
@@ -802,3 +803,23 @@ def test_external_gate_in_conditional_on_idle_qubits_depth(external_gates):
     result = loads(qasm3_string)
     result.unroll(external_gates=external_gates)
     assert result.depth() == 2
+
+
+class WithoutLastGate(Qasm3Module):
+    """Copies all but the last statement. At module level, so that it can be pickled."""
+
+    def __deepcopy__(self, memo):
+        other = loads(str(self))
+        other._statements.pop()
+        return other
+
+
+def test_depth_works_on_a_copy_made_the_way_the_module_asks_for():
+    """It copies with pickle, but not what cannot be pickled or a class from elsewhere."""
+    program = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[1] q;\nh q[0];\nx q[0];\n'
+    module = loads(program)
+    module.note = lambda: None
+    assert module.depth() == 2
+    module = loads(program)
+    module.__class__ = WithoutLastGate
+    assert module.depth() == 1

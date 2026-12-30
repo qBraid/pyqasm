@@ -19,6 +19,7 @@ Definition of the base Qasm module
 from __future__ import annotations
 
 import functools
+import pickle
 from abc import ABC, abstractmethod
 from collections import Counter
 from copy import copy, deepcopy
@@ -435,6 +436,15 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
 
         return curr_module
 
+    def _copy_for_depth(self) -> QasmModule:
+        """Return copy(), made with pickle where possible, in about a quarter of the time."""
+        if type(self).__module__.startswith("pyqasm."):  # other subclasses may copy differently
+            try:
+                return pickle.loads(pickle.dumps(self, pickle.HIGHEST_PROTOCOL))
+            except Exception:  # pylint: disable=broad-exception-caught
+                pass  # it holds something that cannot be pickled
+        return self.copy()
+
     @track_user_operation
     def depth(self, decompose_native_gates: bool = True) -> int:
         """Calculate the depth of the unrolled openqasm program.
@@ -455,7 +465,7 @@ class QasmModule(ABC):  # pylint: disable=too-many-instance-attributes, too-many
         # TODO: optimize by tracking whether the program changed since we
         # last calculated the depth
 
-        qasm_module = self.copy()
+        qasm_module = self._copy_for_depth()
         qasm_module._qubit_depths = {}
         qasm_module._clbit_depths = {}
         qasm_module._decompose_native_gates = decompose_native_gates
