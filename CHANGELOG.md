@@ -25,6 +25,7 @@ Types of changes:
 - Dropped support for Python 3.10, which reached end of life in October 2026. pyqasm now requires Python 3.11 or later, and releases no longer publish 3.10 wheels. The CI lock files in `.github/requirements/` are recompiled for Python 3.11 with the same pins ([#489](https://github.com/qBraid/pyqasm/pull/489), [#488](https://github.com/qBraid/pyqasm/issues/488)).
 
 ### Fixed
+- `^` in OpenQASM 2 is computed as a power instead of a bitwise XOR, with the precedence of a power: `rz(2^3)` is `rz(8)`, not `rz(1)`. OpenQASM 2 output writes a power as `^`, and `to_qasm3()` writes it as `**` ([#510](https://github.com/qBraid/pyqasm/pull/510), [#509](https://github.com/qBraid/pyqasm/issues/509)).
 - `unroll()` accepts `inv @` on a custom gate whose body contains `nop`, and keeps each `nop` in the inverted body. Before, it raised `ValidationError: Unsupported / undeclared QASM operation: nop` ([#485](https://github.com/qBraid/pyqasm/pull/485), [#477](https://github.com/qBraid/pyqasm/issues/477)).
 - `publish-lab-env.yml` files a publish request before it approves the environment. Since qBraid/qbraid-api#1334 the server approves only an environment with an open request, so every run failed at approve with `Environment must have status REQUESTED or PENDING to publish`. The request counts toward the API key owner's publish quota and notifies the platform admins ([#491](https://github.com/qBraid/pyqasm/pull/491), [#490](https://github.com/qBraid/pyqasm/issues/490)).
 
